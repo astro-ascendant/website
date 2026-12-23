@@ -98,7 +98,7 @@ function createScene(canvas: HTMLCanvasElement) {
   return { draw, resize };
 }
 
-export function HorizonCanvas({ paused }: { paused: boolean }) {
+export function HorizonCanvas() {
   const seconds = useRef(0);
   const sceneRef = useRef<ReturnType<typeof createScene> | null>(null);
   const ref = useRef<HTMLCanvasElement>(null);
@@ -121,7 +121,7 @@ export function HorizonCanvas({ paused }: { paused: boolean }) {
     };
 
     const sync = () => {
-      const run = !paused && visible && !document.hidden && !motionQuery.matches;
+      const run = visible && !document.hidden && !motionQuery.matches;
       if (run && !frame) frame = requestAnimationFrame(tick);
       if (!run && frame) {
         cancelAnimationFrame(frame);
@@ -157,7 +157,7 @@ export function HorizonCanvas({ paused }: { paused: boolean }) {
       document.removeEventListener("visibilitychange", sync);
       motionQuery.removeEventListener("change", sync);
     };
-  }, [paused]);
+  }, []);
 
   return (
     <canvas

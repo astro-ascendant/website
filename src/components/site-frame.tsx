@@ -8,8 +8,6 @@ import {
   CaretDownIcon,
   ListIcon,
   MagnifyingGlassIcon,
-  PauseIcon,
-  PlayIcon,
   XIcon,
 } from "@phosphor-icons/react";
 import { useSearchContext } from "fumadocs-ui/contexts/search";
@@ -351,7 +349,6 @@ export function HeroBanner({
   children: ReactNode;
 }) {
   const ref = useScrollExpand();
-  const [paused, setPaused] = useState(false);
   return (
     <section
       ref={ref}
@@ -359,19 +356,11 @@ export function HeroBanner({
       aria-label={label}
       className="hero-banner relative isolate flex min-h-[36rem] w-full flex-col items-center justify-center overflow-hidden bg-[#0f0f0e] px-10 py-20 text-center text-white sm:min-h-[42rem] sm:px-16 lg:min-h-[46rem]"
     >
-      <button
-        type="button"
-        aria-label={paused ? "Play animation" : "Pause animation"}
-        onClick={() => setPaused(!paused)}
-        className="absolute bottom-4 right-[max(2rem,calc((100%-76rem)/2+1rem))] grid size-10 cursor-pointer place-items-center rounded-full border border-white/40 bg-black/40 hover:bg-black/70 motion-reduce:hidden sm:right-[max(4rem,calc((100%-76rem)/2+1rem))]"
-      >
-        {paused ? <PlayIcon weight="fill" /> : <PauseIcon weight="fill" />}
-      </button>
       <h1 className="banner-rise max-w-4xl font-serif text-[2.5rem] leading-[1.1] tracking-tight text-balance sm:text-6xl lg:text-7xl">
         {title}
       </h1>
       <div className="relative h-24 w-full sm:h-36">
-        <HorizonCanvas paused={paused} />
+        <HorizonCanvas />
       </div>
       <p className="banner-rise max-w-xl text-lg leading-relaxed text-pretty sm:text-2xl sm:leading-snug">
         {lead}
