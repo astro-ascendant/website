@@ -426,11 +426,35 @@ body {
   animation: banner-rise 0.9s var(--ease-out) both;
 }
 
-.banner-rise:nth-child(3) {
+/* The letters nearest the horizon catch the strongest reflected light. */
+@supports (background-clip: text) {
+  .hero-banner :is(h1, p).banner-rise {
+    --reflection: calc(50% + var(--flare-offset, -26vw));
+    --spread: clamp(9rem, 22vw, 22rem);
+    background-image: radial-gradient(
+      ellipse var(--spread) 155% at var(--reflection) var(--rim-side, bottom),
+      #fff 3%, #ffdaae 22%, #ffc198 36%, #d7ccff 62%, #faf9f6 100%
+    );
+    background-clip: text;
+    color: transparent;
+  }
+
+  .hero-banner p.banner-rise {
+    --rim-side: top;
+  }
+}
+
+@media (forced-colors: active) {
+  .hero-banner :is(h1, p).banner-rise {
+    color: CanvasText;
+  }
+}
+
+p.banner-rise {
   animation-delay: 0.12s;
 }
 
-.banner-rise:nth-child(4) {
+div.banner-rise {
   animation-delay: 0.24s;
 }
 

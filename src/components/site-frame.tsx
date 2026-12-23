@@ -8,6 +8,8 @@ import {
   CaretDownIcon,
   ListIcon,
   MagnifyingGlassIcon,
+  PauseIcon,
+  PlayIcon,
   XIcon,
 } from "@phosphor-icons/react";
 import { useSearchContext } from "fumadocs-ui/contexts/search";
@@ -16,8 +18,8 @@ import { GithubDark } from "@/components/ui/svgs/githubDark";
 import { GithubLight } from "@/components/ui/svgs/githubLight";
 import { changelogUrl, gitConfig, libraryVersion } from "@/lib/shared";
 import { cn } from "cn";
+import { HorizonCanvas } from "./horizon-canvas";
 import { BrandWordmark } from "@/components/brand-wordmark";
-import { HorizonCanvas } from "@/components/horizon-canvas";
 
 /**
  * The page column shared by the landing, chart and sky pages: centred, capped
@@ -331,12 +333,8 @@ function useScrollExpand() {
 }
 
 /**
- * The banner under the header: the animated horizon behind a centred serif
- * title, a lead and the actions, which rise into place in turn. At the top of
- * the page it sits inside the page column with rounded corners; scrolling
- * opens it out to the full width of the screen (see `.hero-banner`). The
- * gradient is the same scene in flat colour, shown until the canvas draws.
- * Its text is white in both themes, since the scene does not change.
+ * The banner opens to the full screen width on scroll. The title, lead and
+ * actions rise into place in turn over the animated sky.
  */
 export function HeroBanner({
   id,
@@ -353,18 +351,29 @@ export function HeroBanner({
   children: ReactNode;
 }) {
   const ref = useScrollExpand();
+  const [paused, setPaused] = useState(false);
   return (
     <section
       ref={ref}
       id={id}
       aria-label={label}
-      className="hero-banner relative isolate flex min-h-[36rem] w-full flex-col items-center justify-center overflow-hidden bg-[linear-gradient(#8f8074_0%,#c8894f_40%,#35597c_44%,#1f3554_100%)] px-10 py-20 text-center text-white sm:min-h-[42rem] sm:px-16 lg:min-h-[46rem]"
+      className="hero-banner relative isolate flex min-h-[36rem] w-full flex-col items-center justify-center overflow-hidden bg-[#0f0f0e] px-10 py-20 text-center text-white sm:min-h-[42rem] sm:px-16 lg:min-h-[46rem]"
     >
-      <HorizonCanvas className="absolute inset-0 -z-10 size-full" />
+      <button
+        type="button"
+        aria-label={paused ? "Play animation" : "Pause animation"}
+        onClick={() => setPaused(!paused)}
+        className="absolute bottom-4 right-[max(2rem,calc((100%-76rem)/2+1rem))] grid size-10 cursor-pointer place-items-center rounded-full border border-white/40 bg-black/40 hover:bg-black/70 motion-reduce:hidden sm:right-[max(4rem,calc((100%-76rem)/2+1rem))]"
+      >
+        {paused ? <PlayIcon weight="fill" /> : <PauseIcon weight="fill" />}
+      </button>
       <h1 className="banner-rise max-w-4xl font-serif text-[2.5rem] leading-[1.1] tracking-tight text-balance sm:text-6xl lg:text-7xl">
         {title}
       </h1>
-      <p className="banner-rise mt-10 max-w-xl text-lg leading-relaxed text-pretty sm:mt-14 sm:text-2xl sm:leading-snug">
+      <div className="relative h-24 w-full sm:h-36">
+        <HorizonCanvas paused={paused} />
+      </div>
+      <p className="banner-rise max-w-xl text-lg leading-relaxed text-pretty sm:text-2xl sm:leading-snug">
         {lead}
       </p>
       <div className="banner-rise mt-8 flex w-full flex-col items-center justify-center gap-3 sm:w-auto sm:flex-row">

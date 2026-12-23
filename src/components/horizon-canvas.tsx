@@ -1,308 +1,127 @@
-import { cn } from "cn";
 import { useEffect, useRef } from "react";
 
-// The buffer is drawn small and scaled up by CSS: the scene is all soft
-// gradients, so the upscale reads as painterly rather than blurry.
-const BUFFER_SCALE = 0.5;
-const MAX_BUFFER_WIDTH = 640;
+const SWEEP_SECONDS = 48;
 const FRAME_MS = 1000 / 30;
-// One full drift of the ripple bands, from the limb to the bottom edge.
-const DRIFT_SECONDS = 48;
-const BAND_COUNT = 14;
-const STAR_COUNT = 42;
-const GRAIN_SIZE = 96;
-const BAND_STEPS = 40;
-// Where the shade behind the copy sits, as a share of the height, and how dark it is.
-const SHADE_CENTER = 0.42;
-const SHADE_ALPHA = 0.46;
-
-type Star = { x: number; y: number; size: number; alpha: number; phase: number; speed: number };
-
-/** Small seeded generator so stars and grain match on every load. */
-function mulberry32(seed: number) {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let value = state;
-    value = Math.imul(value ^ (value >>> 15), value | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function makeStars(): Star[] {
-  const random = mulberry32(0x5eed);
-  return Array.from({ length: STAR_COUNT }, () => ({
-    x: random(),
-    // Bias toward the top so the stars thin out into the dusk glow.
-    y: random() ** 1.6 * 0.33,
-    size: 0.5 + random() * 0.9,
-    alpha: 0.25 + random() * 0.45,
-    phase: random() * Math.PI * 2,
-    speed: 0.25 + random() * 0.6,
-  }));
-}
-
-function makeGrain(): HTMLCanvasElement | undefined {
-  const tile = document.createElement("canvas");
-  tile.width = GRAIN_SIZE;
-  tile.height = GRAIN_SIZE;
-  const context = tile.getContext("2d");
-  if (!context) return undefined;
-  const image = context.createImageData(GRAIN_SIZE, GRAIN_SIZE);
-  const random = mulberry32(0x9a1);
-  for (let i = 0; i < image.data.length; i += 4) {
-    const value = random() < 0.5 ? 0 : 255;
-    image.data[i] = value;
-    image.data[i + 1] = value;
-    image.data[i + 2] = value;
-    image.data[i + 3] = random() * 14;
-  }
-  context.putImageData(image, 0, 0);
-  return tile;
-}
-
-/**
- * Planet geometry for a buffer size. The radius grows with the aspect ratio
- * so a wide banner gets a gentle arc and a tall phone still sees a curve.
- */
-function planetFor(width: number, height: number) {
-  const k = Math.min(1.6, Math.max(1.05, 0.9 + 0.35 * (width / height)));
-  const radius = width * k;
-  const top = height * 0.42;
-  return { cx: width / 2, cy: top + radius, radius, top };
-}
-
-function layer(width: number, height: number) {
-  const surface = document.createElement("canvas");
-  surface.width = width;
-  surface.height = height;
-  return { surface, ctx: surface.getContext("2d") };
-}
-
-/** Clip to the planet's disc. */
-function clipPlanet(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number) {
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-  ctx.clip();
-}
-
-/**
- * Sky, halo and planet body. They never move, so they are painted once per
- * size and copied each frame, which keeps a frame to a few cheap draws.
- */
-function paintBase(width: number, height: number) {
-  const { surface, ctx } = layer(width, height);
-  if (!ctx) return surface;
-  const { cx, cy, radius, top } = planetFor(width, height);
-  const unit = height / 100;
-
-  const sky = ctx.createLinearGradient(0, 0, 0, top);
-  sky.addColorStop(0, "#8f8074");
-  sky.addColorStop(0.6, "#a2805f");
-  sky.addColorStop(1, "#c8894f");
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, width, height);
-
-  // Atmosphere: a warm halo just outside the limb; the body covers its inside.
-  const halo = ctx.createRadialGradient(cx, cy, radius, cx, cy, radius + unit * 18);
-  halo.addColorStop(0, "rgba(240, 172, 104, 0.78)");
-  halo.addColorStop(0.2, "rgba(226, 152, 88, 0.45)");
-  halo.addColorStop(1, "rgba(200, 137, 79, 0)");
-  ctx.fillStyle = halo;
-  ctx.fillRect(0, top - unit * 18, width, height - top + unit * 18);
-
-  ctx.save();
-  clipPlanet(ctx, cx, cy, radius);
-  const body = ctx.createLinearGradient(0, top, 0, height);
-  body.addColorStop(0, "#35597c");
-  body.addColorStop(0.5, "#2a4767");
-  body.addColorStop(1, "#1f3554");
-  ctx.fillStyle = body;
-  ctx.fillRect(0, top, width, height - top);
-  ctx.restore();
-  return surface;
-}
-
-/** Rim light, the shade behind the copy and the grain: static, drawn over the motion. */
-function paintOverlay(width: number, height: number, grain: HTMLCanvasElement | undefined) {
-  const { surface, ctx } = layer(width, height);
-  if (!ctx) return surface;
-  const { cx, cy, radius, top } = planetFor(width, height);
-  const unit = height / 100;
-
-  ctx.save();
-  clipPlanet(ctx, cx, cy, radius);
-  const rim = ctx.createRadialGradient(cx, cy, radius - unit * 8, cx, cy, radius);
-  rim.addColorStop(0, "rgba(200, 137, 79, 0)");
-  rim.addColorStop(0.7, "rgba(214, 150, 92, 0.14)");
-  rim.addColorStop(1, "rgba(244, 186, 120, 0.6)");
-  ctx.fillStyle = rim;
-  ctx.fillRect(0, top, width, height - top);
-  ctx.restore();
-
-  // A thin bright line keeps the limb crisp after the buffer is scaled up.
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius - unit * 0.15, 0, Math.PI * 2);
-  ctx.strokeStyle = "rgba(255, 214, 160, 0.55)";
-  ctx.lineWidth = unit * 0.35;
-  ctx.stroke();
-
-  // A wide, soft shade behind the copy keeps white text readable over the bright horizon.
-  ctx.save();
-  ctx.translate(width / 2, height * SHADE_CENTER);
-  ctx.scale(Math.max(1.4, (width / height) * 0.75), 1);
-  const shade = ctx.createRadialGradient(0, 0, 0, 0, 0, height * 0.6);
-  shade.addColorStop(0, `rgba(24, 22, 30, ${SHADE_ALPHA})`);
-  shade.addColorStop(0.5, `rgba(24, 22, 30, ${SHADE_ALPHA * 0.8})`);
-  shade.addColorStop(1, "rgba(24, 22, 30, 0)");
-  ctx.fillStyle = shade;
-  ctx.fillRect(-height, -height, height * 2, height * 2);
-  ctx.restore();
-
-  // Fixed grain dithers the gradients so the dark blues never band.
-  const pattern = grain ? ctx.createPattern(grain, "repeat") : null;
-  if (pattern) {
-    ctx.fillStyle = pattern;
-    ctx.fillRect(0, 0, width, height);
-  }
-  return surface;
-}
 
 function createScene(canvas: HTMLCanvasElement) {
-  const context = canvas.getContext("2d");
-  const stars = makeStars();
-  const grain = makeGrain();
-  let base: HTMLCanvasElement | undefined;
-  let overlay: HTMLCanvasElement | undefined;
+  const ctx = canvas.getContext("2d")!;
+  const banner = canvas.closest<HTMLElement>(".hero-banner");
+  const sky = document.createElement("canvas");
+  const background = sky.getContext("2d")!;
+  let width = 0;
+  let height = 0;
+  let scale = 1;
 
-  function draw(seconds: number) {
-    const ctx = context;
-    const width = canvas.width;
-    const height = canvas.height;
-    if (!ctx || width < 2 || height < 2) return;
-    if (base?.width !== width || base.height !== height) {
-      base = paintBase(width, height);
-      overlay = paintOverlay(width, height, grain);
-    }
-    const { cx, cy, radius, top } = planetFor(width, height);
-    // Lengths are in hundredths of the banner height so both aspects match.
-    const unit = height / 100;
+  const rim = (x: number) =>
+    height * 0.46 + Math.min(94, width * 0.072) * (2 * x / width - 1) ** 2;
 
-    ctx.globalAlpha = 1;
-    ctx.drawImage(base, 0, 0);
-
-    ctx.fillStyle = "#fff6e8";
-    for (const star of stars) {
-      const twinkle = 0.55 + 0.45 * Math.sin(seconds * star.speed + star.phase);
-      ctx.globalAlpha = star.alpha * twinkle;
-      // A square is enough: at this buffer size a star is about a pixel, and CSS softens it.
-      const size = star.size * unit * 0.4;
-      ctx.fillRect(star.x * width - size / 2, star.y * height - size / 2, size, size);
-    }
-
-    // Ripple bands drift from the limb toward the viewer. Squaring the depth
-    // packs them near the limb, which is what foreshortening does to a sphere.
-    ctx.save();
-    clipPlanet(ctx, cx, cy, radius);
-    const drift = (seconds / DRIFT_SECONDS) % 1;
-    const depthSpan = height - top + unit * 12;
-    for (let i = 0; i < BAND_COUNT; i++) {
-      const p = (i / BAND_COUNT + drift) % 1;
-      const r = radius - p * p * depthSpan;
-      if (r <= unit) continue;
-      // Fade in at the limb and out near the bottom so bands never pop.
-      const fade = Math.min(1, p / 0.15) * Math.min(1, (1 - p) / 0.3);
-      const warm = Math.max(0, 1 - p * 2.4);
-      const seed = i * 1.7;
-      const amplitude = unit * (0.3 + p * 2.6);
-      // Only the arc that crosses the buffer, plus a margin for the wobble.
-      const half = Math.min(Math.PI / 2, Math.asin(Math.min(1, (width * 0.6) / r)) + 0.05);
-      const thickness = unit * (0.4 + p * 3);
-      // Each band is a filled sliver rather than a stroke: wide strokes cost
-      // several times more to tessellate. Its thickness swells and pinches
-      // along the arc so the bands read as brushwork, not contour lines.
-      ctx.beginPath();
-      for (let s = 0; s <= BAND_STEPS * 2 + 1; s++) {
-        const inner = s > BAND_STEPS;
-        const step = inner ? BAND_STEPS * 2 + 1 - s : s;
-        const angle = -Math.PI / 2 - half + (2 * half * step) / BAND_STEPS;
-        const along = angle * r;
-        const wobble =
-          Math.sin(along / (unit * 11) + seed + seconds * 0.09) * 0.6 +
-          Math.sin(along / (unit * 4.7) - seed * 2.3 - seconds * 0.14) * 0.4;
-        const swell = Math.max(0, Math.sin(along / (unit * 7.3) + seed * 3.1 + seconds * 0.05));
-        const edge = r + wobble * amplitude - (inner ? thickness * swell : 0);
-        const x = cx + Math.cos(angle) * edge;
-        const y = cy + Math.sin(angle) * edge;
-        if (s === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+  // Cache the atmospheric layers and film grain.
+  function resize(w: number, h: number) {
+    if (!w || !h || (w === width && h === height)) return false;
+    width = w;
+    height = h;
+    scale = Math.max(0.6, Math.min(1, w / 820));
+    canvas.width = sky.width = Math.min(1800, Math.round(w * devicePixelRatio));
+    canvas.height = sky.height = Math.round(h * canvas.width / w);
+    ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
+    const pixels = background.createImageData(sky.width, sky.height);
+    for (let x = 0; x < sky.width; x++) {
+      const y0 = rim(x * w / sky.width);
+      for (let y = 0; y < sky.height; y++) {
+        const d = (y * h / sky.height - y0) / (0.54 + scale * 0.46);
+        const grain = 0.9 + Math.random() * 0.2;
+        const core = Math.exp(-(((d + 3) / 10) ** 2)) * grain;
+        const blue = Math.exp(-(((d + 13) / 14) ** 2)) * grain;
+        const red = Math.exp(-(((d - 4) / 7) ** 2)) * grain;
+        const i = (y * sky.width + x) * 4;
+        pixels.data[i] = 15 + 168 * core + 34 * blue + 105 * red;
+        pixels.data[i + 1] = 15 + 181 * core + 26 * blue + 38 * red;
+        pixels.data[i + 2] = 14 + 127 * core + 135 * blue + 12 * red;
+        pixels.data[i + 3] = 255;
       }
-      ctx.closePath();
-      // Alternate light crests and dark troughs so the surface has some relief.
-      if (i % 2 === 0) {
-        const red = Math.round(104 + warm * 130);
-        const green = Math.round(146 + warm * 26);
-        const blue = Math.round(190 - warm * 84);
-        ctx.fillStyle = `rgb(${red}, ${green}, ${blue})`;
-        ctx.globalAlpha = 0.16 * fade;
-      } else {
-        ctx.fillStyle = "#0f1d33";
-        ctx.globalAlpha = 0.22 * fade;
-      }
-      ctx.fill();
     }
-    ctx.restore();
-
-    ctx.globalAlpha = 1;
-    if (overlay) ctx.drawImage(overlay, 0, 0);
+    background.putImageData(pixels, 0, 0);
+    return true;
   }
 
-  function resize(cssWidth: number, cssHeight: number) {
-    const scale = Math.min(BUFFER_SCALE, MAX_BUFFER_WIDTH / Math.max(1, cssWidth));
-    const width = Math.max(1, Math.round(cssWidth * scale));
-    const height = Math.max(1, Math.round(cssHeight * scale));
-    if (canvas.width === width && canvas.height === height) return false;
-    canvas.width = width;
-    canvas.height = height;
-    return true;
+  function glow(x: number, y: number, radius: number, color: string) {
+    const light = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    light.addColorStop(0, color);
+    light.addColorStop(1, "transparent");
+    ctx.fillStyle = light;
+    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  }
+
+  function draw(t: number) {
+    ctx.drawImage(sky, 0, 0, width, height);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    // Start at the reference position and hide the wrap at the edges.
+    const progress = (0.24 + t / SWEEP_SECONDS) % 1;
+    const intensity = Math.min(1, progress * 12, (1 - progress) * 12);
+    const x = width * progress;
+    // The two text blocks share the canvas centre, but have different widths.
+    banner?.style.setProperty("--flare-offset", `${(x - width / 2).toFixed(1)}px`);
+    const y = rim(x);
+    const pulse = 1 + 0.035 * Math.sin(t * 1.4) + 0.012 * Math.cos(t * 3);
+    ctx.translate(x, y);
+    ctx.rotate(Math.atan((rim(x + 1) - rim(x - 1)) / 2));
+    ctx.scale(scale, scale);
+
+    ctx.globalAlpha = intensity;
+    glow(0, 0, 96 * pulse, "#ff692432");
+    glow(0, 0, 52 * pulse, "#ffb47580");
+
+    // Each ray grows and turns independently around the moving sun.
+    for (let i = 0; i < 76; i++) {
+      const phase = i * 2.4 + t * (1 + (i % 5) * 0.3);
+      const length = (62 + 24 * Math.sin(phase) + 10 * Math.sin(i)) * pulse;
+      ctx.save();
+      ctx.rotate(i * 2.4 + 0.06 * Math.sin(phase * 0.6));
+      ctx.scale(length / 45, 0.11 + (i % 7) * 0.028);
+      glow(22, 0, 31, "#ff914610");
+      ctx.restore();
+    }
+    ctx.scale(1.4, 1);
+    glow(0, 0, 27 * pulse, "#fff2d8b0");
+    glow(0, 0, 14, "#ffffffca");
+    ctx.restore();
+
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = intensity;
+    glow(width / 2 + (width / 2 - x) * 0.16, y + 22, 11 * scale, "#795fff26");
+    glow(width - x, y + 12, 28 * scale, "#5139ff0c");
+    ctx.restore();
   }
 
   return { draw, resize };
 }
 
-/**
- * The home hero's backdrop: a dusk sky over the curved limb of a planet,
- * with ripples drifting across it. Decorative, so hidden from assistive tech.
- */
-export function HorizonCanvas({ className }: { className?: string }) {
+export function HorizonCanvas({ paused }: { paused: boolean }) {
+  const seconds = useRef(0);
+  const sceneRef = useRef<ReturnType<typeof createScene> | null>(null);
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
-    const scene = createScene(canvas);
+    const scene = (sceneRef.current ??= createScene(canvas));
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    // Start mid-drift so the first (or only, for reduced motion) frame has bands spread out.
-    const STILL_SECONDS = 20;
-    // Scene time only advances while the loop runs, so a resume picks up where it paused.
-    let seconds = STILL_SECONDS;
     let frame = 0;
     let last = 0;
     let visible = true;
 
-    const now = () => (motionQuery.matches ? STILL_SECONDS : seconds);
-
     const tick = (time: number) => {
       frame = requestAnimationFrame(tick);
       if (last && time - last < FRAME_MS) return;
-      if (last) seconds += Math.min(time - last, 250) / 1000;
+      if (last) seconds.current += Math.min(time - last, 250) / 1000;
       last = time;
-      scene.draw(now());
+      scene.draw(seconds.current);
     };
 
     const sync = () => {
-      const run = visible && !document.hidden && !motionQuery.matches;
+      const run = !paused && visible && !document.hidden && !motionQuery.matches;
       if (run && !frame) frame = requestAnimationFrame(tick);
       if (!run && frame) {
         cancelAnimationFrame(frame);
@@ -314,11 +133,10 @@ export function HorizonCanvas({ className }: { className?: string }) {
     const measure = () => {
       const box = canvas.getBoundingClientRect();
       // Resizing clears the buffer, so repaint at once rather than wait a tick.
-      if (scene.resize(box.width, box.height)) scene.draw(now());
+      if (scene.resize(box.width, box.height)) scene.draw(seconds.current);
     };
 
     measure();
-    scene.draw(now());
 
     const resizeObserver = new ResizeObserver(measure);
     resizeObserver.observe(canvas);
@@ -327,12 +145,8 @@ export function HorizonCanvas({ className }: { className?: string }) {
       sync();
     });
     intersectionObserver.observe(canvas);
-    const onMotionChange = () => {
-      scene.draw(now());
-      sync();
-    };
     document.addEventListener("visibilitychange", sync);
-    motionQuery.addEventListener("change", onMotionChange);
+    motionQuery.addEventListener("change", sync);
     sync();
 
     return () => {
@@ -341,9 +155,14 @@ export function HorizonCanvas({ className }: { className?: string }) {
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
       document.removeEventListener("visibilitychange", sync);
-      motionQuery.removeEventListener("change", onMotionChange);
+      motionQuery.removeEventListener("change", sync);
     };
-  }, []);
+  }, [paused]);
 
-  return <canvas ref={ref} aria-hidden="true" className={cn("block", className)} />;
+  return (
+    <canvas
+      ref={ref} aria-hidden="true"
+      className="pointer-events-none absolute left-1/2 top-1/2 -z-10 h-[28rem] w-screen max-w-none -translate-1/2"
+    />
+  );
 }
