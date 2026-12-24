@@ -13,10 +13,6 @@ export const Route = createFileRoute("/chart")({
           "Calculate your horoscope online for free. Enter a birth date, time, and place to get your Rashi chart, Navamsha, Vimshottari Dasha, and Jaimini karakas.",
       },
       {
-        property: "og:title",
-        content: "Ascendant - Calculate Horoscope",
-      },
-      {
         property: "og:description",
         content:
           "Calculate your horoscope online for free. Enter a birth date, time, and place to get your Rashi chart, Navamsha, Vimshottari Dasha, and Jaimini karakas.",

@@ -8,6 +8,7 @@ import appCss from "@/styles/app.css?url";
 import { RootProvider } from "fumadocs-ui/provider/tanstack";
 import favicon from "../../assets/brand/favicon.svg";
 import alloLatin from "../../assets/fonts/allo/allo-latin.woff2?url";
+import { socialCard } from "@/lib/social-card";
 import { siteUrl } from "@/lib/shared";
 
 export const Route = createRootRoute({
@@ -16,6 +17,9 @@ export const Route = createRootRoute({
     const pathname = matches[matches.length - 1]?.pathname ?? "/";
     const bare = pathname.replace(/^\/+/, "").replace(/\/+$/, "");
     const canonical = bare === "" ? siteUrl : `${siteUrl}/${bare}`;
+
+    const card = socialCard("/" + bare);
+    const image = siteUrl + card.image;
 
     return {
       meta: [
@@ -32,7 +36,7 @@ export const Route = createRootRoute({
         {
           name: "description",
           content:
-            "Guided astrology workflows for AI agents, backed by local typed Python calculations and inspectable evidence.",
+            "Explore your Vedic birth chart, moon sign, and dashas with Ascendant.",
         },
         {
           property: "og:type",
@@ -48,16 +52,16 @@ export const Route = createRootRoute({
         },
         {
           property: "og:title",
-          content: "Ascendant - AI Skills and SDK for Astrology",
+          content: card.title,
         },
         {
           property: "og:description",
           content:
-            "Guided astrology workflows for AI agents, backed by local typed Python calculations and inspectable evidence.",
+            "Explore your Vedic birth chart, moon sign, and dashas with Ascendant.",
         },
         {
           property: "og:image",
-          content: `${siteUrl}/og.png`,
+          content: image,
         },
         {
           property: "og:image:width",
@@ -69,7 +73,15 @@ export const Route = createRootRoute({
         },
         {
           property: "og:image:alt",
-          content: "Ascendant: Modern Developer Ecosystem for Astrology",
+          content: card.title,
+        },
+        {
+          name: "twitter:title",
+          content: card.title,
+        },
+        {
+          name: "twitter:image:alt",
+          content: card.title,
         },
         {
           name: "twitter:card",
@@ -77,7 +89,7 @@ export const Route = createRootRoute({
         },
         {
           name: "twitter:image",
-          content: `${siteUrl}/og.png`,
+          content: image,
         },
       ],
       links: [

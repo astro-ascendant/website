@@ -13,7 +13,6 @@ export const Route = createFileRoute("/privacy")({
     meta: [
       { title: "Ascendant - Privacy" },
       { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Ascendant - Privacy" },
       { property: "og:description", content: DESCRIPTION },
     ],
   }),

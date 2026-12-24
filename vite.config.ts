@@ -26,11 +26,12 @@ export default defineConfig({
       // tslib is traced through @turf (via geo-tz) and then left external,
       // but the tracer copies only its ES6 build while Node resolves the
       // "node" export to modules/index.js, so copy the whole package.
-      traceDeps: ["@swisseph/node*", "geo-tz*", "tslib*"],
+      traceDeps: ["@resvg/resvg-js*", "@swisseph/node*", "geo-tz*", "tslib*"],
       // Vercel reads headers from the generated output config, so they are
       // declared here rather than in vercel.json (which a prebuilt deployment
       // ignores). CSP starts report-only: the app inlines its bootstrap script.
       routeRules: {
+        "/og.png": { redirect: "/api/og?page=home" },
         "/**": {
           headers: {
             "x-content-type-options": "nosniff",

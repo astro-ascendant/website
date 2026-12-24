@@ -10,7 +10,6 @@ export const Route = createFileRoute("/sky")({
     meta: [
       { title: "Ascendant - Current Sidereal Planetary Position" },
       { name: "description", content: description },
-      { property: "og:title", content: "Ascendant - Current Sidereal Planetary Position" },
       { property: "og:description", content: description },
     ],
   }),

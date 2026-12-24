@@ -27,10 +27,6 @@ export const Route = createFileRoute("/")({
           "Understand your horoscope with a free Vedic horoscope calculator. Enter your birth date, time, and place to see your ascendant, moon sign, and dashas.",
       },
       {
-        property: "og:title",
-        content: "Ascendant - Free Horoscope Calculator",
-      },
-      {
         property: "og:description",
         content:
           "Understand your horoscope with a free Vedic horoscope calculator. Enter your birth date, time, and place to see your ascendant, moon sign, and dashas.",

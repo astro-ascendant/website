@@ -37,9 +37,6 @@ export const Route = createFileRoute("/docs/$")({
       meta: [
         title ? { title: `Ascendant - ${title}` } : undefined,
         description ? { name: "description", content: description } : undefined,
-        title
-          ? { property: "og:title", content: `Ascendant - ${title}` }
-          : undefined,
         description
           ? { property: "og:description", content: description }
           : undefined,

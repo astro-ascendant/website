@@ -21,16 +21,12 @@ export const Route = createFileRoute("/about")({
       {
         name: "description",
         content:
-          "About Ascendant, the modern developer ecosystem for astrology by Laxman K R (@thaletto).",
-      },
-      {
-        property: "og:title",
-        content: "Ascendant - About",
+          "Meet Laxman K R (@thaletto) and explore the tools behind Ascendant.",
       },
       {
         property: "og:description",
         content:
-          "About Ascendant, the modern developer ecosystem for astrology by Laxman K R (@thaletto).",
+          "Meet Laxman K R (@thaletto) and explore the tools behind Ascendant.",
       },
     ],
   }),
@@ -65,7 +61,7 @@ function AboutPage() {
             <BrandWordmark className="h-9 sm:h-11" />
           </Link>
           <p className="text-xs text-muted-foreground sm:text-sm">
-            Modern Developer Ecosystem for Astrology
+            You are more than your sun sign.
           </p>
         </div>
 
